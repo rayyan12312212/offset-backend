@@ -4,13 +4,12 @@ const { v4: uuidv4 } = require('uuid');
 const crypto    = require('crypto');
 const cors      = require('cors');
 const path      = require('path');
+const fs        = require('fs');
 
 const app  = express();
 const PORT = process.env.PORT || 3000;
 
 // ── Admin secret ─────────────────────────────────────────────
-// Set ADMIN_SECRET in Railway env vars. Every admin call needs
-// this in the Authorization header: Bearer <secret>
 const ADMIN_SECRET = process.env.ADMIN_SECRET || 'change-me-in-production';
 
 // ── Database ─────────────────────────────────────────────────
@@ -21,10 +20,29 @@ const pool = new Pool({
     : false
 });
 
+// ── Find admin.html ──────────────────────────────────────────
+// Check both root and public/ so it works no matter where the
+// file landed in the repo
+function findAdmin() {
+  const tryPaths = [
+    path.join(__dirname, 'admin.html'),
+    path.join(__dirname, 'public', 'admin.html')
+  ];
+  for (const p of tryPaths) {
+    if (fs.existsSync(p)) return p;
+  }
+  return null;
+}
+
 // ── Middleware ────────────────────────────────────────────────
 app.use(cors());
 app.use(express.json());
+
+// Serve static from both root AND public/ (whichever exists)
 app.use(express.static(__dirname));
+if (fs.existsSync(path.join(__dirname, 'public'))) {
+  app.use(express.static(path.join(__dirname, 'public')));
+}
 
 function adminAuth(req, res, next) {
   const auth = req.headers.authorization;
@@ -41,10 +59,10 @@ async function initDB() {
       id          SERIAL PRIMARY KEY,
       key         VARCHAR(64) UNIQUE NOT NULL,
       label       VARCHAR(128) DEFAULT '',
-      duration    INTEGER NOT NULL,          -- seconds, -1 = lifetime
+      duration    INTEGER NOT NULL,
       created_at  TIMESTAMPTZ DEFAULT NOW(),
-      expires_at  TIMESTAMPTZ,               -- NULL = lifetime
-      hwid        VARCHAR(128) DEFAULT NULL,  -- bound on first use
+      expires_at  TIMESTAMPTZ,
+      hwid        VARCHAR(128) DEFAULT NULL,
       status      VARCHAR(16) DEFAULT 'active',
       used_at     TIMESTAMPTZ DEFAULT NULL,
       uses        INTEGER DEFAULT 0
@@ -55,7 +73,6 @@ async function initDB() {
 
 // ── Generate key string ──────────────────────────────────────
 function generateKey() {
-  // Format: OFFSET-XXXX-XXXX-XXXX-XXXX
   const hex = crypto.randomBytes(8).toString('hex').toUpperCase();
   return `OFFSET-${hex.slice(0,4)}-${hex.slice(4,8)}-${hex.slice(8,12)}-${hex.slice(12,16)}`;
 }
@@ -64,15 +81,9 @@ function generateKey() {
 //  ADMIN ROUTES
 // ══════════════════════════════════════════════════════════════
 
-// Create key(s)
-// POST /api/admin/keys
-// Body: { count: 1, duration: "7d", label: "for sam" }
-// duration: "1h","12h","1d","7d","30d","90d","365d","lifetime"
 app.post('/api/admin/keys', adminAuth, async (req, res) => {
   try {
     const { count = 1, duration = '30d', label = '' } = req.body;
-
-    // Parse duration string to seconds
     let seconds = -1;
     if (duration !== 'lifetime') {
       const match = duration.match(/^(\d+)(h|d)$/);
@@ -81,7 +92,6 @@ app.post('/api/admin/keys', adminAuth, async (req, res) => {
       const unit = match[2];
       seconds = unit === 'h' ? num * 3600 : num * 86400;
     }
-
     const created = [];
     for (let i = 0; i < Math.min(count, 100); i++) {
       const key = generateKey();
@@ -91,7 +101,6 @@ app.post('/api/admin/keys', adminAuth, async (req, res) => {
       );
       created.push(result.rows[0]);
     }
-
     res.json({ created: created.length, keys: created });
   } catch (err) {
     console.error('[admin/keys]', err);
@@ -99,29 +108,21 @@ app.post('/api/admin/keys', adminAuth, async (req, res) => {
   }
 });
 
-// List all keys
-// GET /api/admin/keys?status=active&limit=50&offset=0
 app.get('/api/admin/keys', adminAuth, async (req, res) => {
   try {
     const { status, limit = 50, offset = 0 } = req.query;
     let query = 'SELECT * FROM keys';
     const params = [];
-
     if (status) {
       query += ' WHERE status = $1';
       params.push(status);
     }
-
     query += ` ORDER BY created_at DESC LIMIT $${params.length+1} OFFSET $${params.length+2}`;
     params.push(parseInt(limit), parseInt(offset));
-
     const result = await pool.query(query, params);
-
-    // Also get total count
     let countQuery = 'SELECT COUNT(*) FROM keys';
     if (status) countQuery += ` WHERE status = $1`;
     const countResult = await pool.query(countQuery, status ? [status] : []);
-
     res.json({
       total: parseInt(countResult.rows[0].count),
       keys: result.rows
@@ -132,8 +133,6 @@ app.get('/api/admin/keys', adminAuth, async (req, res) => {
   }
 });
 
-// Revoke a key
-// DELETE /api/admin/keys/:key
 app.delete('/api/admin/keys/:key', adminAuth, async (req, res) => {
   try {
     const result = await pool.query(
@@ -148,8 +147,6 @@ app.delete('/api/admin/keys/:key', adminAuth, async (req, res) => {
   }
 });
 
-// Reset HWID on a key (allow re-binding)
-// POST /api/admin/keys/:key/reset-hwid
 app.post('/api/admin/keys/:key/reset-hwid', adminAuth, async (req, res) => {
   try {
     const result = await pool.query(
@@ -164,8 +161,6 @@ app.post('/api/admin/keys/:key/reset-hwid', adminAuth, async (req, res) => {
   }
 });
 
-// Stats
-// GET /api/admin/stats
 app.get('/api/admin/stats', adminAuth, async (req, res) => {
   try {
     const stats = await pool.query(`
@@ -188,59 +183,39 @@ app.get('/api/admin/stats', adminAuth, async (req, res) => {
 //  CLIENT VALIDATION ROUTE
 // ══════════════════════════════════════════════════════════════
 
-// POST /api/validate
-// Body: { key: "OFFSET-XXXX-...", hwid: "abc123" }
-// Returns: { valid: true/false, reason: "...", expires_at: "...", remaining: 123456 }
 app.post('/api/validate', async (req, res) => {
   try {
     const { key, hwid } = req.body;
-
     if (!key) return res.json({ valid: false, reason: 'no key provided' });
-
     const result = await pool.query('SELECT * FROM keys WHERE key = $1', [key]);
     if (result.rows.length === 0) {
       return res.json({ valid: false, reason: 'invalid key' });
     }
-
     const row = result.rows[0];
-
-    // Check revoked
     if (row.status === 'revoked') {
       return res.json({ valid: false, reason: 'key revoked' });
     }
-
-    // Check expired (if expiry was already set)
     if (row.expires_at && new Date(row.expires_at) < new Date()) {
       await pool.query(`UPDATE keys SET status = 'expired' WHERE id = $1`, [row.id]);
       return res.json({ valid: false, reason: 'key expired' });
     }
-
-    // Check HWID binding
     if (row.hwid && hwid && row.hwid !== hwid) {
       return res.json({ valid: false, reason: 'key bound to different hardware' });
     }
-
-    // First use — bind HWID and set expiry
     const updates = [];
     const params  = [];
     let paramIdx  = 1;
-
     if (!row.hwid && hwid) {
       updates.push(`hwid = $${paramIdx++}`);
       params.push(hwid);
     }
-
     if (!row.expires_at && row.duration > 0) {
-      // Set expiry from NOW (first activation)
       updates.push(`expires_at = NOW() + INTERVAL '${row.duration} seconds'`);
     }
-
     if (!row.used_at) {
       updates.push(`used_at = NOW()`);
     }
-
     updates.push(`uses = uses + 1`);
-
     if (updates.length > 0) {
       params.push(row.id);
       await pool.query(
@@ -248,21 +223,17 @@ app.post('/api/validate', async (req, res) => {
         params
       );
     }
-
-    // Calculate remaining time
-    let remaining = -1; // lifetime
+    let remaining = -1;
     let expiresAt = null;
     if (row.duration > 0) {
       if (row.expires_at) {
         remaining = Math.max(0, Math.floor((new Date(row.expires_at) - new Date()) / 1000));
         expiresAt = row.expires_at;
       } else {
-        // Just activated — full duration
         remaining = row.duration;
         expiresAt = new Date(Date.now() + row.duration * 1000).toISOString();
       }
     }
-
     res.json({
       valid: true,
       reason: 'valid',
@@ -271,19 +242,54 @@ app.post('/api/validate', async (req, res) => {
       lifetime: row.duration === -1,
       label: row.label
     });
-
   } catch (err) {
     console.error('[validate]', err);
     res.json({ valid: false, reason: 'server error' });
   }
 });
 
-// ── Admin panel route ────────────────────────────────────────
+// ── Admin panel routes (both /admin and /admin.html) ─────────
 app.get('/admin', (req, res) => {
-  res.sendFile(path.join(__dirname, 'admin.html'));
+  const adminPath = findAdmin();
+  if (adminPath) {
+    res.sendFile(adminPath);
+  } else {
+    res.status(404).send('admin.html not found — check that it exists in the repo root or public/ folder');
+  }
 });
 
+app.get('/admin.html', (req, res) => {
+  const adminPath = findAdmin();
+  if (adminPath) {
+    res.sendFile(adminPath);
+  } else {
+    res.status(404).send('admin.html not found — check that it exists in the repo root or public/ folder');
+  }
+});
+
+// ── Debug: list files at startup ─────────────────────────────
+function listDeployFiles() {
+  console.log('[deploy] files in __dirname:');
+  try {
+    const files = fs.readdirSync(__dirname);
+    files.forEach(f => {
+      const stat = fs.statSync(path.join(__dirname, f));
+      console.log(`  ${stat.isDirectory() ? '[DIR]' : '     '} ${f}`);
+    });
+    if (files.includes('public')) {
+      console.log('[deploy] files in public/:');
+      const pubFiles = fs.readdirSync(path.join(__dirname, 'public'));
+      pubFiles.forEach(f => console.log(`       ${f}`));
+    }
+  } catch (e) {
+    console.log('[deploy] could not list files:', e.message);
+  }
+  const ap = findAdmin();
+  console.log(`[deploy] admin.html found at: ${ap || 'NOWHERE — will 404!'}`);
+}
+
 // ── Start ────────────────────────────────────────────────────
+listDeployFiles();
 initDB().then(() => {
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`[offset] server live on :${PORT}`);
