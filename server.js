@@ -24,7 +24,7 @@ const pool = new Pool({
 // ── Middleware ────────────────────────────────────────────────
 app.use(cors());
 app.use(express.json());
-app.use(express.static(path.join(__dirname, 'public')));
+app.use(express.static(__dirname));
 
 function adminAuth(req, res, next) {
   const auth = req.headers.authorization;
@@ -280,7 +280,7 @@ app.post('/api/validate', async (req, res) => {
 
 // ── Admin panel route ────────────────────────────────────────
 app.get('/admin', (req, res) => {
-  res.sendFile(path.join(__dirname, 'public', 'admin.html'));
+  res.sendFile(path.join(__dirname, 'admin.html'));
 });
 
 // ── Start ────────────────────────────────────────────────────
