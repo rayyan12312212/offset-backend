@@ -273,7 +273,7 @@ tr:hover td{background:var(--surface2)}
       <h2>Create Keys</h2>
       <div class="create-row">
         <div class="field"><label>Amount</label><input type="number" id="keyCount" value="1" min="1" max="100" style="width:70px"></div>
-        <div class="field"><label>Duration</label><select id="keyDuration"><option value="1h">1 Hour</option><option value="12h">12 Hours</option><option value="1d">1 Day</option><option value="7d" selected>7 Days</option><option value="30d">30 Days</option><option value="90d">90 Days</option><option value="365d">365 Days</option><option value="lifetime">Lifetime</option></select></div>
+        <div class="field"><label>Duration</label><select id="keyDuration"><option value="1h">1 Hour</option><option value="12h">12 Hours</option><option value="1d">1 Day</option><option value="3d">3 Days</option><option value="7d" selected>7 Days</option><option value="30d">30 Days</option><option value="90d">90 Days</option><option value="365d">365 Days</option><option value="lifetime">Lifetime</option></select></div>
         <div class="field"><label>Label (optional)</label><input type="text" id="keyLabel" placeholder="e.g. for homie" style="width:160px"></div>
         <button class="btn" onclick="createKeys()">Generate</button>
       </div>
