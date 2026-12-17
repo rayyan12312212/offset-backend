@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Offset — Admin</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+:root{--bg:#0a0a0a;--surface:#111;--surface2:#1a1a1a;--border:#222;--red:#e63946;--red-dim:#8b1a22;--text:#ccc;--text-dim:#666;--green:#2ecc71;--yellow:#f39c12;--font:'Segoe UI',system-ui,-apple-system,sans-serif}
+body{background:var(--bg);color:var(--text);font-family:var(--font);min-height:100vh}
+.container{max-width:960px;margin:0 auto;padding:24px}
+
+/* Header */
+.header{display:flex;align-items:center;justify-content:space-between;padding:16px 0;border-bottom:1px solid var(--border);margin-bottom:24px}
+.header h1{font-size:20px;font-weight:600;color:#fff}
+.header h1 span{color:var(--red)}
+.header .stats{display:flex;gap:16px;font-size:13px}
+.stat{padding:4px 10px;border-radius:6px;background:var(--surface2)}
+.stat b{color:#fff}
+
+/* Auth */
+.auth-bar{display:flex;gap:8px;margin-bottom:24px}
+.auth-bar input{flex:1;padding:10px 14px;background:var(--surface);border:1px solid var(--border);border-radius:8px;color:#fff;font-size:14px;outline:none}
+.auth-bar input:focus{border-color:var(--red)}
+.auth-bar button{padding:10px 20px;background:var(--red);border:none;border-radius:8px;color:#fff;font-weight:600;cursor:pointer;font-size:14px;white-space:nowrap}
+.auth-bar button:hover{background:#ff4757}
+
+/* Create section */
+.create-section{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:20px;margin-bottom:24px}
+.create-section h2{font-size:15px;font-weight:600;color:#fff;margin-bottom:16px}
+.create-row{display:flex;gap:8px;flex-wrap:wrap;align-items:end}
+.field{display:flex;flex-direction:column;gap:4px}
+.field label{font-size:11px;color:var(--text-dim);text-transform:uppercase;letter-spacing:.5px}
+.field select,.field input{padding:8px 12px;background:var(--surface2);border:1px solid var(--border);border-radius:6px;color:#fff;font-size:13px;outline:none}
+.field select:focus,.field input:focus{border-color:var(--red)}
+.btn{padding:8px 18px;background:var(--red);border:none;border-radius:6px;color:#fff;font-weight:600;cursor:pointer;font-size:13px;transition:background .15s}
+.btn:hover{background:#ff4757}
+.btn-sm{padding:5px 12px;font-size:12px;border-radius:5px}
+.btn-ghost{background:transparent;border:1px solid var(--border);color:var(--text)}
+.btn-ghost:hover{border-color:var(--red);color:var(--red);background:transparent}
+
+/* Created keys popup */
+.created-keys{background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:14px;margin-top:12px;display:none}
+.created-keys h3{font-size:13px;color:var(--green);margin-bottom:8px}
+.created-keys .key-line{font-family:'Consolas','Courier New',monospace;font-size:13px;color:#fff;padding:4px 0;cursor:pointer;user-select:all}
+.created-keys .key-line:hover{color:var(--red)}
+
+/* Table */
+.table-wrap{background:var(--surface);border:1px solid var(--border);border-radius:12px;overflow:hidden}
+table{width:100%;border-collapse:collapse}
+th{text-align:left;padding:12px 14px;font-size:11px;text-transform:uppercase;letter-spacing:.5px;color:var(--text-dim);border-bottom:1px solid var(--border);background:var(--surface2)}
+td{padding:10px 14px;font-size:13px;border-bottom:1px solid var(--border)}
+tr:last-child td{border-bottom:none}
+tr:hover td{background:var(--surface2)}
+.key-cell{font-family:'Consolas','Courier New',monospace;color:#fff;cursor:pointer}
+.key-cell:hover{color:var(--red)}
+.badge{display:inline-block;padding:2px 8px;border-radius:4px;font-size:11px;font-weight:600}
+.badge-active{background:#2ecc7122;color:var(--green)}
+.badge-expired{background:#f39c1222;color:var(--yellow)}
+.badge-revoked{background:#e6394622;color:var(--red)}
+.hwid-cell{font-family:monospace;font-size:11px;color:var(--text-dim);max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.actions{display:flex;gap:4px}
+
+/* Pagination */
+.pagination{display:flex;justify-content:space-between;align-items:center;padding:12px 14px;background:var(--surface2)}
+.pagination span{font-size:12px;color:var(--text-dim)}
+
+/* Toast */
+.toast{position:fixed;bottom:20px;right:20px;padding:10px 18px;background:var(--green);color:#000;border-radius:8px;font-size:13px;font-weight:600;opacity:0;transition:opacity .3s;pointer-events:none;z-index:999}
+.toast.show{opacity:1}
+
+/* Filter tabs */
+.filters{display:flex;gap:6px;margin-bottom:16px}
+.filter-btn{padding:6px 14px;border-radius:6px;border:1px solid var(--border);background:transparent;color:var(--text-dim);font-size:12px;cursor:pointer;transition:all .15s}
+.filter-btn.active,.filter-btn:hover{border-color:var(--red);color:var(--red)}
+
+@media(max-width:640px){
+  .create-row{flex-direction:column}
+  .field{width:100%}
+  .header{flex-direction:column;gap:8px;align-items:flex-start}
+}
+</style>
+</head>
+<body>
+<div class="container">
+
+  <div class="header">
+    <h1><span>Offset</span> — Admin Panel</h1>
+    <div class="stats" id="statsBar"></div>
+  </div>
+
+  <div class="auth-bar">
+    <input type="password" id="secretInput" placeholder="Admin Secret" />
+    <button onclick="authenticate()">Connect</button>
+  </div>
+
+  <div id="mainContent" style="display:none">
+
+    <!-- Create keys -->
+    <div class="create-section">
+      <h2>Create Keys</h2>
+      <div class="create-row">
+        <div class="field">
+          <label>Amount</label>
+          <input type="number" id="keyCount" value="1" min="1" max="100" style="width:70px">
+        </div>
+        <div class="field">
+          <label>Duration</label>
+          <select id="keyDuration">
+            <option value="1h">1 Hour</option>
+            <option value="12h">12 Hours</option>
+            <option value="1d">1 Day</option>
+            <option value="7d" selected>7 Days</option>
+            <option value="30d">30 Days</option>
+            <option value="90d">90 Days</option>
+            <option value="365d">365 Days</option>
+            <option value="lifetime">Lifetime</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Label (optional)</label>
+          <input type="text" id="keyLabel" placeholder="e.g. for homie" style="width:160px">
+        </div>
+        <button class="btn" onclick="createKeys()">Generate</button>
+      </div>
+      <div class="created-keys" id="createdKeys">
+        <h3>Created — click to copy</h3>
+        <div id="createdList"></div>
+      </div>
+    </div>
+
+    <!-- Filter tabs -->
+    <div class="filters">
+      <button class="filter-btn active" onclick="filterKeys(this,'')">All</button>
+      <button class="filter-btn" onclick="filterKeys(this,'active')">Active</button>
+      <button class="filter-btn" onclick="filterKeys(this,'expired')">Expired</button>
+      <button class="filter-btn" onclick="filterKeys(this,'revoked')">Revoked</button>
+    </div>
+
+    <!-- Keys table -->
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Key</th>
+            <th>Status</th>
+            <th>Duration</th>
+            <th>Expires</th>
+            <th>HWID</th>
+            <th>Uses</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody id="keysBody"></tbody>
+      </table>
+      <div class="pagination">
+        <span id="pageInfo"></span>
+        <div style="display:flex;gap:6px">
+          <button class="btn btn-sm btn-ghost" id="prevBtn" onclick="prevPage()">Prev</button>
+          <button class="btn btn-sm btn-ghost" id="nextBtn" onclick="nextPage()">Next</button>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+let SECRET = '';
+let currentFilter = '';
+let currentPage = 0;
+const PAGE_SIZE = 20;
+const API = window.location.origin;
+
+function toast(msg, color) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.style.background = color || '#2ecc71';
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2000);
+}
+
+function headers() {
+  return { 'Content-Type': 'application/json', 'Authorization': `Bearer ${SECRET}` };
+}
+
+async function authenticate() {
+  SECRET = document.getElementById('secretInput').value;
+  try {
+    const r = await fetch(`${API}/api/admin/stats`, { headers: headers() });
+    if (r.status === 401) { toast('Wrong secret', '#e63946'); return; }
+    document.getElementById('mainContent').style.display = 'block';
+    document.getElementById('secretInput').value = '••••••••';
+    loadStats();
+    loadKeys();
+    toast('Connected');
+  } catch (e) { toast('Connection failed', '#e63946'); }
+}
+
+async function loadStats() {
+  try {
+    const r = await fetch(`${API}/api/admin/stats`, { headers: headers() });
+    const s = await r.json();
+    document.getElementById('statsBar').innerHTML = `
+      <div class="stat">Total: <b>${s.total}</b></div>
+      <div class="stat" style="color:var(--green)">Active: <b>${s.active}</b></div>
+      <div class="stat" style="color:var(--yellow)">Expired: <b>${s.expired}</b></div>
+      <div class="stat" style="color:var(--red)">Revoked: <b>${s.revoked}</b></div>
+      <div class="stat">Bound: <b>${s.bound}</b></div>
+    `;
+  } catch(e) {}
+}
+
+function formatDuration(seconds) {
+  if (seconds === -1) return 'Lifetime';
+  if (seconds < 3600) return `${Math.floor(seconds/60)}m`;
+  if (seconds < 86400) return `${Math.floor(seconds/3600)}h`;
+  return `${Math.floor(seconds/86400)}d`;
+}
+
+function formatDate(d) {
+  if (!d) return '—';
+  const dt = new Date(d);
+  const now = new Date();
+  if (dt < now) return 'Expired';
+  const diff = Math.floor((dt - now) / 1000);
+  if (diff < 3600) return `${Math.floor(diff/60)}m left`;
+  if (diff < 86400) return `${Math.floor(diff/3600)}h left`;
+  return `${Math.floor(diff/86400)}d left`;
+}
+
+async function loadKeys() {
+  try {
+    let url = `${API}/api/admin/keys?limit=${PAGE_SIZE}&offset=${currentPage * PAGE_SIZE}`;
+    if (currentFilter) url += `&status=${currentFilter}`;
+    const r = await fetch(url, { headers: headers() });
+    const data = await r.json();
+
+    const tbody = document.getElementById('keysBody');
+    tbody.innerHTML = data.keys.map(k => `
+      <tr>
+        <td class="key-cell" onclick="navigator.clipboard.writeText('${k.key}');toast('Copied!')">${k.key}</td>
+        <td><span class="badge badge-${k.status}">${k.status}</span></td>
+        <td>${formatDuration(k.duration)}</td>
+        <td>${k.duration === -1 ? '∞' : formatDate(k.expires_at)}</td>
+        <td class="hwid-cell" title="${k.hwid || ''}">${k.hwid ? k.hwid.slice(0,12)+'…' : '—'}</td>
+        <td>${k.uses}</td>
+        <td class="actions">
+          ${k.status === 'active' ? `<button class="btn btn-sm btn-ghost" onclick="revokeKey('${k.key}')">Revoke</button>` : ''}
+          ${k.hwid ? `<button class="btn btn-sm btn-ghost" onclick="resetHwid('${k.key}')">Reset HWID</button>` : ''}
+        </td>
+      </tr>
+    `).join('');
+
+    const totalPages = Math.ceil(data.total / PAGE_SIZE);
+    document.getElementById('pageInfo').textContent = `Page ${currentPage+1} of ${totalPages || 1} (${data.total} keys)`;
+    document.getElementById('prevBtn').disabled = currentPage === 0;
+    document.getElementById('nextBtn').disabled = currentPage >= totalPages - 1;
+  } catch(e) { toast('Failed to load keys', '#e63946'); }
+}
+
+async function createKeys() {
+  const count = parseInt(document.getElementById('keyCount').value) || 1;
+  const duration = document.getElementById('keyDuration').value;
+  const label = document.getElementById('keyLabel').value;
+  try {
+    const r = await fetch(`${API}/api/admin/keys`, {
+      method: 'POST', headers: headers(),
+      body: JSON.stringify({ count, duration, label })
+    });
+    const data = await r.json();
+    if (data.error) { toast(data.error, '#e63946'); return; }
+
+    const box = document.getElementById('createdKeys');
+    const list = document.getElementById('createdList');
+    box.style.display = 'block';
+    list.innerHTML = data.keys.map(k =>
+      `<div class="key-line" onclick="navigator.clipboard.writeText('${k.key}');toast('Copied!')">${k.key}</div>`
+    ).join('');
+
+    toast(`${data.created} key(s) created`);
+    loadStats();
+    loadKeys();
+  } catch(e) { toast('Failed to create keys', '#e63946'); }
+}
+
+async function revokeKey(key) {
+  if (!confirm(`Revoke ${key}?`)) return;
+  try {
+    await fetch(`${API}/api/admin/keys/${key}`, { method: 'DELETE', headers: headers() });
+    toast('Key revoked');
+    loadStats();
+    loadKeys();
+  } catch(e) { toast('Failed', '#e63946'); }
+}
+
+async function resetHwid(key) {
+  if (!confirm(`Reset HWID binding for ${key}?`)) return;
+  try {
+    await fetch(`${API}/api/admin/keys/${key}/reset-hwid`, { method: 'POST', headers: headers() });
+    toast('HWID reset');
+    loadKeys();
+  } catch(e) { toast('Failed', '#e63946'); }
+}
+
+function filterKeys(btn, status) {
+  document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  currentFilter = status;
+  currentPage = 0;
+  loadKeys();
+}
+
+function prevPage() { if (currentPage > 0) { currentPage--; loadKeys(); } }
+function nextPage() { currentPage++; loadKeys(); }
+
+// Auto-connect if secret in localStorage
+const saved = localStorage.getItem('offset_secret');
+if (saved) { document.getElementById('secretInput').value = saved; authenticate(); }
+
+// Save secret on successful auth
+const origAuth = authenticate;
+authenticate = async function() {
+  const val = document.getElementById('secretInput').value;
+  await origAuth();
+  if (document.getElementById('mainContent').style.display !== 'none') {
+    localStorage.setItem('offset_secret', val);
+  }
+};
+</script>
+</body>
+</html>
